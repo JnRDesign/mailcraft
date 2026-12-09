@@ -6939,7 +6939,7 @@ msgstr "İlk İleti"
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "First Name"
-msgstr "Ad"
+msgstr "İlk ad"
 
 #. interface
 #: crates/ui-egui/src/credits.rs

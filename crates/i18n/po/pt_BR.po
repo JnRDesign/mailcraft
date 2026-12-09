@@ -6937,7 +6937,7 @@ msgstr "Primeira Mensagem"
 #: crates/engine/src/session.rs
 #, fuzzy
 msgid "First Name"
-msgstr "Nome"
+msgstr "Primeiro nome"
 
 #. interface
 #: crates/ui-egui/src/credits.rs

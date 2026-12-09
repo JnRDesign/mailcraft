@@ -47,13 +47,13 @@ fn favourites_stay_first_by_first_name() {
     assert_eq!(names(&s), ["Zara Ali", "Aisha Rahman"]);
 }
 
+/// By first name, a contact sits where the name its row shows puts it: a display name, when it
+/// has one, rather than the first and last names behind it.
 #[test]
-fn a_contact_without_a_first_name_goes_by_the_name_shown() {
-    let c =
-        |first: &str, last: &str, shown: &str| Contact { first: first.into(), last: last.into(), display_name: shown.into(), ..Default::default() };
-    assert_eq!(c("Aisha", "Rahman", "Dr Rahman").first_last(), "Aisha Rahman");
-    assert_eq!(c("", "Rahman", "").first_last(), "Rahman");
-    assert_eq!(c("", "", "Lumen Studio").first_last(), "Lumen Studio");
+fn by_first_name_a_contact_goes_by_the_name_its_row_shows() {
+    let (mut s, _) = session(&[("Aisha", "Rahman", "Dr Rahman"), ("Ben", "Ahmad", ""), ("", "", "Lumen Studio")]);
+    s.run("people.arrange", &json!({"by": "firstName"})).unwrap();
+    assert_eq!(names(&s), ["Ben Ahmad", "Dr Rahman", "Lumen Studio"]);
 }
 
 #[test]
