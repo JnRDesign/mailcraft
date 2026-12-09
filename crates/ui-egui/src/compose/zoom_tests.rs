@@ -52,3 +52,33 @@ fn ctrl_and_the_wheel_over_the_message_being_written_zoom_it() {
     h.run_steps(2);
     assert_eq!(h.state().session.prefs.zoom, 100, "and back");
 }
+
+/// Up and down keep to the column the caret came from, measured again at a new zoom: down from the
+/// twelfth character, zoomed to 200 %, down again is still the twelfth, not where its old place on
+/// the screen falls at the new size.
+#[test]
+fn down_after_a_zoom_keeps_the_column() {
+    use egui::Key;
+
+    use super::super::tests::{key, key_with, sel};
+
+    let mut h = writing();
+    let line = "abcdefghijklmnopqrstuvwx";
+    for k in 0..3 {
+        if k > 0 {
+            key(&mut h, Key::Enter);
+        }
+        type_in(&mut h, line);
+    }
+    key_with(&mut h, egui::Modifiers::COMMAND, Key::Home);
+    for _ in 0..12 {
+        key(&mut h, Key::ArrowRight);
+    }
+    key(&mut h, Key::ArrowDown);
+    let next = line.chars().count() + 1;
+    assert_eq!(sel(&h).head, next + 12);
+    h.state_mut().execute("view.zoom", json!({"value": 200})).unwrap();
+    h.run_steps(3);
+    key(&mut h, Key::ArrowDown);
+    assert_eq!(sel(&h).head, 2 * next + 12);
+}

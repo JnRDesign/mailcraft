@@ -998,6 +998,9 @@ struct State {
     spelling_typed_until: f64,
     /// Where the caret goes up and down from (the column it was in before it went up or down).
     column: Option<f32>,
+    /// The zoom [`State::column`] was measured at: a new zoom lays the lines out anew, and the
+    /// column is measured again from where the caret is then.
+    column_zoom: u32,
     /// What the pointer took where it went down, for dragging a selection from there.
     anchor: Option<Anchor<usize>>,
     /// What an input method is composing, not yet typed.
@@ -1130,6 +1133,9 @@ pub(crate) fn show_doc(app: &mut MailApp, ui: &mut Ui, which: Which, min_height:
     let origin = rect.min;
     let state_id = id.with("state");
     let mut st: State = ctx.data(|d| d.get_temp(state_id)).unwrap_or_default();
+    if st.column_zoom != key.zoom {
+        (st.column, st.column_zoom) = (None, key.zoom);
+    }
     // Changed since the last frame, by a command from elsewhere (an agent's or a script's
     // `compose.select`, the ribbon's): not selected by the owner here.
     own(app, which, &mut st, None);
