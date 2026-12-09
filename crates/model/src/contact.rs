@@ -237,6 +237,13 @@ impl Contact {
         self.emails.first().map(|e| e.value.clone()).unwrap_or_default()
     }
 
+    /// `First Middle Last` for sorting by given name (#1702): the names as they are shown, else
+    /// [`Contact::name`] (a display name, the company or the first address).
+    pub fn first_last(&self) -> String {
+        let full = [self.first.trim(), self.middle.trim(), self.last.trim()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ");
+        if self.first.trim().is_empty() || full.is_empty() { self.name() } else { full }
+    }
+
     /// `Last, First` for sorting by surname.
     pub fn file_as(&self) -> String {
         match (self.last.trim(), self.first.trim()) {

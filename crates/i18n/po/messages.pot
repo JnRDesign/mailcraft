@@ -5755,6 +5755,11 @@ msgstr ""
 msgid "First Message"
 msgstr ""
 
+#. name
+#: crates/engine/src/session.rs
+msgid "First Name"
+msgstr ""
+
 #. interface
 #: crates/ui-egui/src/credits.rs
 msgid "First commit"
