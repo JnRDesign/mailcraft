@@ -888,6 +888,26 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
     if exact { fav.folder == folder } else { fav.folder == 0 || fav.folder == folder }
 }
 
+/// What a saved search's row shows beside its name: the unread mail it finds
+/// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
+/// day or the search changes, not at every frame.
+fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
+    let s = &app.session;
+    let key = format!("{}|{}|{}|{}|{}", s.rev(), s.today().to_days(), fav.scope, fav.folder, fav.query);
+    let slot = egui::Id::unique(("saved_search_unread", fav.id));
+    if let Some((kept, count)) = ctx.data(|d| d.get_temp::<(String, Count)>(slot))
+        && kept == key
+    {
+        return count;
+    }
+    let count = match mailcraft_engine::list::saved_search_unread(s, fav) {
+        Some(n) if n > 0 => Count::Unread(n),
+        _ => Count::Nothing,
+    };
+    ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
+    count
+}
+
 /// A search saved from Advanced Search, at the top of Favorites. Clicking it runs that search.
 fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, selected: bool) {
     let t = Tokens::get(ui.ctx());
@@ -904,16 +924,24 @@ fn search_favorite_row(app: &mut MailApp, ui: &mut Ui, fav: &SearchFavorite, sel
     let icon = Rect::from_center_size(pos2(r.min.x + CHEVRON_X, r.center().y), vec2(14.0, 14.0));
     let ink = if selected { t.accent_soft_text } else { t.text };
     icons::paint(ui.painter(), icon, "search", if selected { ink } else { t.text_dim }, t.accent);
-    let y = r.center().y;
+    // Its unread mail, as a folder's row shows its own (#2626).
+    let count = saved_search_count(app, ui.ctx(), fav);
+    let name_end = count_pill(ui, &t, r, count, selected);
+    if count != Count::Nothing {
+        app.hit.add("searchFavoriteCount", fav.id, Rect::from_min_max(pos2(name_end, r.min.y), r.max));
+    }
     paint_clipped(
         ui.painter(),
-        pos2(r.min.x + NAME_LEFT, y),
-        (r.max.x - COUNT_RIGHT - r.min.x - NAME_LEFT).max(0.0),
+        pos2(r.min.x + NAME_LEFT, r.center().y),
+        (name_end - r.min.x - NAME_LEFT).max(0.0),
         &fav.name,
-        if selected { bold(NAME_SIZE) } else { regular(NAME_SIZE) },
+        name_font(count, selected),
         ink,
     );
-    let said = fav.name.clone();
+    let said = match count {
+        Count::Unread(n) => format!("{}, {}", fav.name, tln!(n, "{n} unread", "{n} unread")),
+        _ => fav.name.clone(),
+    };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, &said));
     if resp.clicked() {
         app.search_text = fav.query.clone();
