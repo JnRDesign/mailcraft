@@ -890,16 +890,26 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
 
 /// What a saved search's row shows beside its name: the unread mail it finds
 /// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
-/// day or the search changes, not at every frame.
+/// day, the first day of the week or the search changes, not at every frame. One search is
+/// counted a frame: the others show what they last counted and are counted in the frames after,
+/// so marking a message read never counts every saved search at once.
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
-    let key = format!("{}|{}|{}|{}|{}", s.rev(), s.today().to_days(), fav.scope, fav.folder, fav.query);
+    let key = format!("{}|{}|{:?}|{}|{}|{}", s.rev(), s.today().to_days(), s.prefs.week_start, fav.scope, fav.folder, fav.query);
     let slot = egui::Id::unique(("saved_search_unread", fav.id));
-    if let Some((kept, count)) = ctx.data(|d| d.get_temp::<(String, Count)>(slot))
-        && kept == key
+    let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
+    if let Some((kept, count)) = &kept
+        && *kept == key
     {
-        return count;
+        return *count;
     }
+    let frame = ctx.cumulative_frame_nr();
+    let counted = egui::Id::unique("saved_search_counted_in_frame");
+    if ctx.data(|d| d.get_temp::<u64>(counted)) == Some(frame) {
+        ctx.request_repaint();
+        return kept.map_or(Count::Nothing, |(_, count)| count);
+    }
+    ctx.data_mut(|d| d.insert_temp(counted, frame));
     let count = match mailcraft_engine::list::saved_search_unread(s, fav) {
         Some(n) if n > 0 => Count::Unread(n),
         _ => Count::Nothing,

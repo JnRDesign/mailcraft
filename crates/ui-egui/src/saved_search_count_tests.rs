@@ -53,3 +53,21 @@ fn a_search_that_finds_nothing_unread_shows_no_count() {
     let id = save(&mut w, "zzqqxx-nowhere");
     assert!(w.state().hit.rect("searchFavoriteCount", id).is_none());
 }
+
+#[test]
+fn several_saved_searches_are_counted_one_a_frame_and_all_shown() {
+    let mut w = window();
+    for q in ["the", "atlas", "review"] {
+        w.state_mut().execute("search.favorite", json!({"name": q, "query": q, "scope": "everywhere"})).unwrap();
+    }
+    // A message marked read changes the mailbox: each search is counted again, one a frame.
+    let one = w.state().session.mailbox.messages.values().find(|m| !m.read).map(|m| m.id).unwrap();
+    w.state_mut().execute("mail.markRead", json!({"ids": [one]})).unwrap();
+    w.run_steps(6);
+    let favs = w.state().session.mailbox.search_favorites.clone();
+    assert_eq!(favs.len(), 3);
+    for fav in favs {
+        let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap_or(0);
+        assert_eq!(w.state().hit.rect("searchFavoriteCount", fav.id).is_some(), n > 0, "{}", fav.query);
+    }
+}
