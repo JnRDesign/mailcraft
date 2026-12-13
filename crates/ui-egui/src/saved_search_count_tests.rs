@@ -71,3 +71,33 @@ fn several_saved_searches_are_counted_one_a_frame_and_all_shown() {
         assert_eq!(w.state().hit.rect("searchFavoriteCount", fav.id).is_some(), n > 0, "{}", fav.query);
     }
 }
+
+/// Another zone on the same day counts again: `received:today` is matched by the zone's clock, and
+/// a new offset changes neither the mailbox nor the day.
+#[test]
+fn another_zone_on_the_same_day_counts_again() {
+    use mailcraft_time::{Date, DateTime};
+    let mut w = window();
+    let noon = DateTime::new(Date::new(2026, 10, 26).unwrap(), 12, 0, 0).unwrap().civil_seconds();
+    let s = &mut w.state_mut().session;
+    let account = s.mailbox.accounts[0].id;
+    let folder = s.mailbox.folder_of_kind(account, mailcraft_model::FolderKind::Inbox).unwrap();
+    let m = mailcraft_model::Message { account, folder, subject: "zymurgy".into(), date: noon, received: noon, ..Default::default() };
+    s.mailbox.add_message(m).unwrap();
+    // No calendar items: nothing is moved to the new zone's clock, so the mailbox stays as it is.
+    s.mailbox.events.clear();
+    s.mailbox.event_changes.clear();
+    s.mailbox.event_checks.clear();
+    // 00:30 on October 26 in UTC: the message came in today.
+    s.clock.now = Some(noon - 11 * 3600 - 30 * 60);
+    s.clock.offset = Some(0);
+    s.clock.zone = None;
+    let id = save(&mut w, "zymurgy received:today");
+    w.run_steps(2);
+    assert!(w.state().hit.rect("searchFavoriteCount", id).is_some());
+    // Thirteen hours east it is still the 26th, but the message came in on the 27th.
+    w.state_mut().session.clock.offset = Some(13 * 60);
+    assert_eq!(w.state().session.today(), Date::new(2026, 10, 26).unwrap());
+    w.run_steps(2);
+    assert!(w.state().hit.rect("searchFavoriteCount", id).is_none(), "counted again in the new zone");
+}

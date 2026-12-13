@@ -890,12 +890,23 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
 
 /// What a saved search's row shows beside its name: the unread mail it finds
 /// ([`mailcraft_engine::list::saved_search_unread`]), worked out again only when the mailbox, the
-/// bodies it holds in memory, the day, the first day of the week or the search changes, not at
-/// every frame. One search is counted a frame: the others show what they last counted and are
-/// counted in the frames after, so marking a message read never counts every saved search at once.
+/// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
+/// or the search changes, not at every frame. One search is counted a frame: the others show what
+/// they last counted and are counted in the frames after, so marking a message read never counts
+/// every saved search at once.
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
-    let key = format!("{}|{}|{}|{:?}|{}|{}|{}", s.rev(), s.loads(), s.today().to_days(), s.prefs.week_start, fav.scope, fav.folder, fav.query);
+    let key = format!(
+        "{}|{}|{}|{:?}|{}|{}|{}|{}",
+        s.rev(),
+        s.loads(),
+        s.today().to_days(),
+        s.prefs.week_start,
+        s.zone_key(),
+        fav.scope,
+        fav.folder,
+        fav.query
+    );
     let slot = egui::Id::unique(("saved_search_unread", fav.id));
     let kept = ctx.data(|d| d.get_temp::<(String, Count)>(slot));
     if let Some((kept, count)) = &kept
