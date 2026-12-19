@@ -337,13 +337,32 @@ fn folders_of(s: &Session, here: Vec<Id>, scope: Scope) -> (bool, HashSet<Id>) {
     (everywhere, folders)
 }
 
+/// The unread mail a search saved in Favorites finds ([`saved_search_unread`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavedSearchUnread {
+    /// The unread messages it found.
+    pub found: usize,
+    /// The unread messages it couldn't say of: whether they match turns on a body it would have
+    /// had to bring in from disk, or one the session's search budget ran out on. While there are
+    /// any, `found` may be fewer than a click on the search lists.
+    pub undecided: usize,
+}
+
+impl SavedSearchUnread {
+    /// Whether every unread message it looked at was decided, so `found` is what the list shows.
+    pub fn complete(&self) -> bool {
+        self.undecided == 0
+    }
+}
+
 /// How many unread messages a search saved in Favorites finds (#2626): its query searched with its
 /// scope from its folder, as a click on its row lists it, but for the filter in view, which a
-/// saved search doesn't keep. A message whose body it would have to bring in from disk to tell
-/// isn't counted, and neither is one the session's search budget runs out on: the count is never
-/// more than the list shows. `None` for a search that needs a folder and has none (its folder was
-/// removed: a click searches the folder in view then), or that is empty.
-pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<usize> {
+/// saved search doesn't keep. A message whose body it would have to bring in from disk to tell,
+/// or that the session's search budget runs out on, isn't counted as found but as undecided
+/// ([`SavedSearchUnread::undecided`]), so a partial count is never taken for the whole one.
+/// `None` for a search that needs a folder and has none (its folder was removed: a click searches
+/// the folder in view then), or that is empty.
+pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<SavedSearchUnread> {
     let scope = crate::session::parse_enum::<Scope>(&fav.scope).unwrap_or(Scope::Folder);
     let folder = fav.folder;
     let query = Query::parse(&fav.query).on(s.today(), s.prefs.week_start);
@@ -356,11 +375,16 @@ pub fn saved_search_unread(s: &Session, fav: &SearchFavorite) -> Option<usize> {
     let mut budget = ShownBudget { work: s.search_work, out_of_time: &out_of_time };
     let offset = |at| s.offset_at(at);
     let unread = looked_at(s, everywhere, &folders).into_iter().filter(|m| !m.read);
-    let found = unread.filter(|m| {
+    let mut counted = SavedSearchUnread { found: 0, undecided: 0 };
+    for m in unread {
         let body = || (!m.body_is_kept()).then(|| m.shown_within(&mut budget).map(|shown| shown.text)).flatten();
-        query.matches_within(m, offset, |_| None, body) == Some(true)
-    });
-    Some(found.count())
+        match query.matches_within(m, offset, |_| None, body) {
+            Some(true) => counted.found += 1,
+            Some(false) => {}
+            None => counted.undecided += 1,
+        }
+    }
+    Some(counted)
 }
 
 /// The messages the list looks at ([`in_view`]): those of the folders looked in, from the

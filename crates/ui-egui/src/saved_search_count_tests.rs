@@ -26,7 +26,7 @@ fn a_saved_search_shows_how_much_of_what_it_finds_is_unread() {
     let mut w = window();
     let id = save(&mut w, "the");
     let fav = w.state().session.mailbox.search_favorites[0].clone();
-    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap();
+    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap().found;
     assert!(n > 0);
     let pill = w.state().hit.rect("searchFavoriteCount", id).expect("the count beside the name");
     let row = w.state().hit.rect("searchFavorite", id).unwrap();
@@ -67,7 +67,7 @@ fn several_saved_searches_are_counted_one_a_frame_and_all_shown() {
     let favs = w.state().session.mailbox.search_favorites.clone();
     assert_eq!(favs.len(), 3);
     for fav in favs {
-        let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap_or(0);
+        let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).map_or(0, |n| n.found);
         assert_eq!(w.state().hit.rect("searchFavoriteCount", fav.id).is_some(), n > 0, "{}", fav.query);
     }
 }
@@ -100,4 +100,34 @@ fn another_zone_on_the_same_day_counts_again() {
     assert_eq!(w.state().session.today(), Date::new(2026, 10, 26).unwrap());
     w.run_steps(2);
     assert!(w.state().hit.rect("searchFavoriteCount", id).is_none(), "counted again in the new zone");
+}
+
+/// A body moved to disk can't be searched for the count: the row shows no number rather than one
+/// lower than a click on it lists.
+#[test]
+fn a_count_left_undecided_by_a_body_on_disk_shows_no_number() {
+    let mut w = window();
+    let s = &mut w.state_mut().session;
+    let folder = s.view.folder;
+    // Two unread messages whose bodies alone hold the word: one stays in memory, one goes to disk.
+    let mut m = mailcraft_model::Message { folder, subject: "Plain subject".into(), ..Default::default() };
+    m.body.text = "Only the body says quillwort.".into();
+    s.mailbox.add_message(m.clone()).unwrap();
+    let msg = s.mailbox.add_message(m).unwrap();
+    let id = save(&mut w, "quillwort");
+    assert!(w.state().hit.rect("searchFavoriteCount", id).is_some(), "counted while the body is in memory");
+    let s = &mut w.state_mut().session;
+    let m = std::sync::Arc::make_mut(s.mailbox.messages.get_mut(&msg).unwrap());
+    let text = std::mem::take(&mut m.body.text);
+    let r = mailcraft_model::ContentRef { sha256: [7; 32], len: text.len() as u64 };
+    m.kept = Some(Box::new(mailcraft_model::KeptBody { text: Some(r), ..Default::default() }));
+    // Marking another message read changes the mailbox, so the search is counted again.
+    let other = s.mailbox.messages.values().find(|m| !m.read && m.id != msg).map(|m| m.id).unwrap();
+    w.state_mut().execute("mail.markRead", json!({"ids": [other]})).unwrap();
+    w.run_steps(4);
+    let fav = w.state().session.mailbox.search_favorites[0].clone();
+    let n = mailcraft_engine::list::saved_search_unread(&w.state().session, &fav).unwrap();
+    assert_eq!((n.found, n.undecided), (1, 1), "one found in memory, one on disk undecided");
+    assert!(w.state().hit.rect("searchFavoriteCount", id).is_none(), "no 1 while the list may show 2");
+    w.get_by_label("Saved");
 }

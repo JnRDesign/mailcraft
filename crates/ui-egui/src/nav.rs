@@ -893,7 +893,10 @@ fn saved_search_on(fav: &SearchFavorite, query: &str, scope: &str, folder: Id, e
 /// bodies it holds in memory, the day, the first day of the week, the zone dates are searched in
 /// or the search changes, not at every frame. One search is counted a frame: the others show what
 /// they last counted and are counted in the frames after, so marking a message read never counts
-/// every saved search at once.
+/// every saved search at once. A count that left messages undecided (a body on disk, or the search
+/// budget ran out) shows no number rather than one lower than the list: it is kept under its key
+/// only so the search isn't counted again every frame, and is counted again when the key changes,
+/// as when bodies come back into memory.
 fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) -> Count {
     let s = &app.session;
     let key = format!(
@@ -922,7 +925,7 @@ fn saved_search_count(app: &MailApp, ctx: &egui::Context, fav: &SearchFavorite) 
     }
     ctx.data_mut(|d| d.insert_temp(counted, frame));
     let count = match mailcraft_engine::list::saved_search_unread(s, fav) {
-        Some(n) if n > 0 => Count::Unread(n),
+        Some(n) if n.complete() && n.found > 0 => Count::Unread(n.found),
         _ => Count::Nothing,
     };
     ctx.data_mut(|d| d.insert_temp(slot, (key, count)));
